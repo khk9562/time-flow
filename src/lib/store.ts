@@ -380,6 +380,12 @@ export type CodePurpose = 'signup' | 'reset';
 /** 메일 코드 확인을 받을 계정이 없을 때 돌려주는 오류 */
 export const NO_ACCOUNT = 'no account';
 
+/** 로그인 서버 앞단(Cloudflare)이 526(서버 인증서 오류)을 돌려줄 때의 오류. 사용자 쪽 인터넷 문제가 아니다 */
+export const AUTH_SERVER_DOWN = 'auth server down';
+
+/** 계정 요청의 오류를 화면에 넘길 문자열로 바꾼다 */
+const authMessage = (error: { message: string; status?: number }) => (error.status === 526 ? AUTH_SERVER_DOWN : error.message);
+
 /**
  * 메일로 인증 코드를 보낸다.
  * 가입이면 계정이 없을 때 새로 만들고, 이미 가입된 이메일이면 existing 으로 알려 준다 (그대로 비밀번호 재설정이 된다).
@@ -396,7 +402,7 @@ export async function sendEmailCode(email: string, purpose: CodePurpose): Promis
   const existing = !error;
   if (noAccount && purpose === 'signup') ({ error } = await send(true));
   else if (noAccount) return { error: NO_ACCOUNT, existing: false };
-  if (error) return { error: error.message, existing: false };
+  if (error) return { error: authMessage(error), existing: false };
   markPasswordPending(email);
   return { error: null, existing };
 }
@@ -407,14 +413,14 @@ export async function verifyEmailCode(email: string, code: string): Promise<stri
   // 로그인 알림(onAuthStateChange)보다 먼저 남겨 둬야 화면이 바로 비밀번호 단계로 간다
   markPasswordPending(email);
   const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
-  return error ? error.message : null;
+  return error ? authMessage(error) : null;
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<string | null> {
   if (!supabase) return '계정 기능이 아직 연결되지 않았습니다';
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (!error) markPasswordPending(null);
-  return error ? error.message : null;
+  return error ? authMessage(error) : null;
 }
 
 /** 로그인한 상태에서 비밀번호를 정하거나 바꾼다 (가입·재설정의 마지막 단계, 계정 메뉴의 비밀번호 변경) */
@@ -422,7 +428,7 @@ export async function setPassword(password: string): Promise<string | null> {
   if (!supabase) return '계정 기능이 아직 연결되지 않았습니다';
   const { error } = await supabase.auth.updateUser({ password });
   if (!error) markPasswordPending(null);
-  return error ? error.message : null;
+  return error ? authMessage(error) : null;
 }
 
 /** 아직 올리지 못한 기록 수 (로그아웃 전에 알려주기 위해) */

@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { atmosphere, atmosphereSnapshot, phaseOf, subscribeAtmosphere } from '../lib/atmosphere';
 import {
-  accountsAvailable, deleteAccount, NO_ACCOUNT, NO_DELETE_FUNCTION, passwordPending, pendingCount, pendingEmail, sendEmailCode, setPassword, signInWithPassword, signOut,
+  accountsAvailable, AUTH_SERVER_DOWN, deleteAccount, NO_ACCOUNT, NO_DELETE_FUNCTION, passwordPending, pendingCount, pendingEmail, sendEmailCode, setPassword, signInWithPassword, signOut,
   useDB, useSync, verifyEmailCode, type CodePurpose,
 } from '../lib/store';
 import { MAX_PASSWORD, MIN_PASSWORD, passwordOk, passwordRules } from '../lib/password';
@@ -126,9 +126,13 @@ const STATUS: Record<string, string> = {
   local: '',
 };
 
+const SERVER_TROUBLE = '로그인 서버에 잠시 문제가 있어요. 잠시 후에 다시 시도해 주세요.';
+
 /** 서버 오류를 사람이 읽을 말로 */
 function explain(err: string, context: 'signin' | 'mail' | 'code' | 'password' | 'delete'): string {
-  if (/fetch|network/i.test(err)) return '연결이 안 돼요. 인터넷을 확인하고 다시 눌러 주세요.';
+  if (err === AUTH_SERVER_DOWN) return SERVER_TROUBLE;
+  // 요청이 닿지 못한 경우 (Chrome: Failed to fetch, Safari: Load failed). 서버 오류 응답에 CORS 헤더가 없을 때도 이렇게 보인다
+  if (/fetch|network|load failed/i.test(err)) return navigator.onLine ? SERVER_TROUBLE : '연결이 안 돼요. 인터넷을 확인하고 다시 눌러 주세요.';
   if (/rate|seconds|too many/i.test(err)) return '요청이 너무 잦아요. 잠시 후에 다시 시도해 주세요.';
   if (context === 'signin') {
     if (/not confirmed/i.test(err)) return '메일 확인이 안 된 계정이에요. 아래 "비밀번호를 잊었어요"로 코드를 받아 확인해 주세요.';
